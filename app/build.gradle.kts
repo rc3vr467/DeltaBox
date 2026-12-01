@@ -5,6 +5,7 @@ plugins {
     id("kotlin-android")
     id("com.google.devtools.ksp")
     id("kotlin-parcelize")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 setupApp()
@@ -41,6 +42,17 @@ android {
 dependencies {
 
     implementation(fileTree("libs"))
+
+    // Standalone WireGuard/AmneziaWG engine (WG Tunnel's core), used for
+    // WireGuard profiles instead of sing-box's own wireguard endpoint. All
+    // four artifacts are published together under one version number - see
+    // https://github.com/wgtunnel/core. backend-android-jni/hevtunnel bundle
+    // their own prebuilt native libraries (no local NDK/CMake build needed
+    // here, unlike libcore's own sing-box native build).
+    implementation("com.wgtunnel:parser:1.2.0")
+    implementation("com.wgtunnel:backend:1.2.0")
+    implementation("com.wgtunnel:backend-android-jni:1.2.0")
+    implementation("com.wgtunnel:hevtunnel:1.2.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4")
     implementation("androidx.core:core-ktx:1.9.0")

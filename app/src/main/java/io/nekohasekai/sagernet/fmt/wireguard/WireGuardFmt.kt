@@ -61,3 +61,73 @@ fun buildSingBoxOutboundWireguardBean(bean: WireGuardBean): SingBoxOptions.Outbo
         if (bean.i5.isNotBlank()) i5 = bean.i5
     }
 }
+
+/**
+ * Renders a WireGuardBean as standard WireGuard .conf text (INI-style [Interface]/[Peer]
+ * sections), for the standalone WG Tunnel engine's Config.parseQuickString(), instead of
+ * buildSingBoxOutboundWireguardBean's sing-box JSON above.
+ *
+ * Notably absent: `bean.reserved`. That field is sing-box's own DPI-evasion trick (3 extra
+ * bytes folded into the handshake header) - not part of the WireGuard or AmneziaWG protocol
+ * itself, and not something WG Tunnel's engine (or any other standard WireGuard client)
+ * implements. A profile with it set simply connects without that extra obfuscation once run
+ * through this engine; every other field, including the full set of real AmneziaWG 3.0+
+ * obfuscation parameters below, carries over.
+ *
+ * DNS is deliberately left out of [Interface]: this engine resolves/hijacks DNS itself (see
+ * DeltaBoxWireGuardTunnelInstance's dnsServers wiring), the same way sing-box's own wireguard
+ * endpoint doesn't read a DNS line from its bean either - that line only matters to wg-quick's
+ * shell script, which neither engine runs.
+ */
+fun WireGuardBean.toConfText(): String {
+    val sb = StringBuilder()
+    sb.append("[Interface]\n")
+    sb.append("PrivateKey = ").append(privateKey).append('\n')
+    if (!localAddress.isNullOrBlank()) {
+        sb.append("Address = ").append(localAddress.listByLineOrComma().joinToString(", ")).append('\n')
+    }
+    if (mtu != null && mtu != 0) {
+        sb.append("MTU = ").append(mtu).append('\n')
+    }
+    // AmneziaWG obfuscation, same "only emit if actually set" rule as the sing-box JSON
+    // builder above, and the same key spelling Config.parseQuickString's INI_PARAM_MAP expects
+    // (Jc, Jmin, Jmax, S1-S4, H1-H4, I1-I5, HeaderProtectionKey - see
+    // com.wgtunnel.parser.InterfaceSection).
+    if (jc != 0) sb.append("Jc = ").append(jc).append('\n')
+    if (jmin != 0) sb.append("Jmin = ").append(jmin).append('\n')
+    if (jmax != 0) sb.append("Jmax = ").append(jmax).append('\n')
+    if (s1 != 0) sb.append("S1 = ").append(s1).append('\n')
+    if (s2 != 0) sb.append("S2 = ").append(s2).append('\n')
+    if (s3 != 0) sb.append("S3 = ").append(s3).append('\n')
+    if (s4 != 0) sb.append("S4 = ").append(s4).append('\n')
+    if (h1.isNotBlank()) sb.append("H1 = ").append(h1).append('\n')
+    if (h2.isNotBlank()) sb.append("H2 = ").append(h2).append('\n')
+    if (h3.isNotBlank()) sb.append("H3 = ").append(h3).append('\n')
+    if (h4.isNotBlank()) sb.append("H4 = ").append(h4).append('\n')
+    if (headerProtectionKey.isNotBlank()) sb.append("HeaderProtectionKey = ").append(headerProtectionKey).append('\n')
+    if (i1.isNotBlank()) sb.append("I1 = ").append(i1).append('\n')
+    if (i2.isNotBlank()) sb.append("I2 = ").append(i2).append('\n')
+    if (i3.isNotBlank()) sb.append("I3 = ").append(i3).append('\n')
+    if (i4.isNotBlank()) sb.append("I4 = ").append(i4).append('\n')
+    if (i5.isNotBlank()) sb.append("I5 = ").append(i5).append('\n')
+
+    sb.append("\n[Peer]\n")
+    sb.append("PublicKey = ").append(peerPublicKey).append('\n')
+    if (!peerPreSharedKey.isNullOrBlank()) {
+        sb.append("PresharedKey = ").append(peerPreSharedKey).append('\n')
+    }
+    sb.append("Endpoint = ").append(serverAddress).append(':').append(serverPort).append('\n')
+    // DeltaBox's WireGuardBean, like sing-box's own wireguard outbound, is always full-tunnel
+    // (there is no separate per-peer AllowedIPs field in the UI/bean to carry over) - matches
+    // the "0.0.0.0/0, ::/0" sing-box itself hard-codes for this protocol elsewhere in this file.
+    sb.append("AllowedIPs = 0.0.0.0/0, ::/0\n")
+    // DeltaBox's bean has no PersistentKeepalive field of its own (sing-box's wireguard
+    // endpoint doesn't expose one either - NAT/mobile-network keepalive is handled by sing-box's
+    // own connection tracking instead). This engine has no such built-in equivalent, so without
+    // an explicit value here, a peer behind NAT could silently stop receiving return traffic
+    // after the NAT mapping times out. 25s matches wg-quick's own long-standing default
+    // recommendation and the value WG Tunnel's own exported .conf files use (see the France.conf
+    // export reviewed earlier in this conversation).
+    sb.append("PersistentKeepalive = 25\n")
+    return sb.toString()
+}

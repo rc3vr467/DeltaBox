@@ -56,13 +56,6 @@ class MainActivity : ThemedActivity(),
     OnPreferenceDataStoreChangeListener,
     NavigationView.OnNavigationItemSelectedListener {
 
-    companion object {
-        const val EXTRA_NAV = "deltabox_nav"
-    }
-
-    /** True when this screen was opened from the HTML UI (WebMainActivity). */
-    private val openedFromHtmlUi get() = intent?.hasExtra(EXTRA_NAV) == true
-
     lateinit var binding: LayoutMainBinding
     lateinit var navigation: NavigationView
 
@@ -88,21 +81,10 @@ class MainActivity : ThemedActivity(),
         } catch (_: Exception) {}
 
         if (savedInstanceState == null) {
-            // DeltaBox hybrid UI: WebMainActivity can ask for a specific native screen.
-            val navId = when (intent?.getStringExtra(EXTRA_NAV)) {
-                "group" -> R.id.nav_group
-                "tools" -> R.id.nav_tools
-                "logs" -> R.id.nav_logcat
-                "about" -> R.id.nav_about
-                "settings" -> R.id.nav_settings
-                else -> R.id.nav_configuration
-            }
-            displayFragmentWithId(navId)
+            displayFragmentWithId(R.id.nav_configuration)
         }
         onBackPressedDispatcher.addCallback {
-            if (openedFromHtmlUi) {
-                finish() // back to the HTML home (WebMainActivity)
-            } else if (supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {
+            if (supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {
                 moveTaskToBack(true)
             } else {
                 displayFragmentWithId(R.id.nav_configuration)
@@ -154,16 +136,6 @@ class MainActivity : ThemedActivity(),
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasExtra(EXTRA_NAV)) setIntent(intent)
-
-        // DeltaBox hybrid UI: open a requested native screen when already running (singleTask)
-        when (intent.getStringExtra(EXTRA_NAV)) {
-            "group" -> displayFragmentWithId(R.id.nav_group)
-            "tools" -> displayFragmentWithId(R.id.nav_tools)
-            "logs" -> displayFragmentWithId(R.id.nav_logcat)
-            "about" -> displayFragmentWithId(R.id.nav_about)
-            "settings" -> displayFragmentWithId(R.id.nav_settings)
-        }
 
         val uri = intent.data ?: return
 
@@ -362,7 +334,7 @@ class MainActivity : ThemedActivity(),
             binding.stats.allowShow = true
             binding.fab.show()
             binding.fabRing.visibility = View.VISIBLE
-        } else if (openedFromHtmlUi || !DataStore.showBottomBar) {
+        } else if (!DataStore.showBottomBar) {
             binding.stats.allowShow = false
             binding.stats.performHide()
             binding.fab.hide()

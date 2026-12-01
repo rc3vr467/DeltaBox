@@ -44,7 +44,15 @@ fun Project.setupCommon() {
         buildToolsVersion = "35.0.1"
         compileSdk = 35
         defaultConfig {
-            minSdk = 21
+            // Raised from 21 to 26: the WG Tunnel core libraries
+            // (com.wgtunnel:backend / backend-android-jni / hevtunnel) that
+            // the standalone WireGuard engine uses require minSdk 26 (Android
+            // 8.0) - see https://github.com/wgtunnel/core's
+            // gradle/libs.versions.toml (android-minSdk = "26"). Devices on
+            // Android 5/6/7 can no longer install or update this app as a
+            // result; this was a deliberate, acknowledged tradeoff to bring in
+            // that engine rather than re-implementing it.
+            minSdk = 26
             targetSdk = 35
         }
         buildTypes {

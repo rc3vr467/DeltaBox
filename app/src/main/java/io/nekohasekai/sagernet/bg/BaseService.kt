@@ -16,6 +16,9 @@ import io.nekohasekai.sagernet.aidl.ISagerNetServiceCallback
 import io.nekohasekai.sagernet.bg.proto.ProxyInstance
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
+import io.nekohasekai.sagernet.wgtunnel.DeltaBoxWireGuardProvider
+import io.nekohasekai.sagernet.wgtunnel.DeltaBoxWireGuardTunnelInstance
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.plugin.PluginManager
 import io.nekohasekai.sagernet.utils.DefaultNetworkListener
@@ -45,6 +48,15 @@ class BaseService {
     class Data internal constructor(private val service: Interface) {
         var state = State.Stopped
         var proxy: ProxyInstance? = null
+
+        // A WireGuard profile is run through this field instead of `proxy` above - see
+        // onStartCommand's branch and DeltaBoxWireGuardTunnelInstance's own class doc for why
+        // it's a separate field rather than another ProxyInstance subclass: `proxy`'s type and
+        // every site that reads it (box, config, launch(), close(), displayProfileName, and so
+        // on) are all sing-box/BoxInstance-specific and don't apply to this engine. Exactly one
+        // of `proxy`/`wireGuardInstance` is non-null at a time, matching the state == Connected
+        // invariant `proxy` itself already relies on elsewhere in this class.
+        var wireGuardInstance: io.nekohasekai.sagernet.wgtunnel.DeltaBoxWireGuardTunnelInstance? = null
         var notification: ServiceNotification? = null
 
         val receiver = broadcastReceiver { ctx, intent ->
@@ -104,7 +116,8 @@ class BaseService {
         override val coroutineContext = Dispatchers.Main.immediate + Job()
 
         override fun getState(): Int = (data?.state ?: State.Idle).ordinal
-        override fun getProfileName(): String = data?.proxy?.displayProfileName ?: "Idle"
+        override fun getProfileName(): String =
+            data?.proxy?.displayProfileName ?: data?.wireGuardInstance?.displayProfileName ?: "Idle"
 
         override fun registerCallback(cb: ISagerNetServiceCallback, id: Int) {
             if (id == SagerConnection.CONNECTION_ID_RESTART_BG) {
@@ -230,7 +243,12 @@ class BaseService {
         }
 
         suspend fun startProcesses() {
-            data.proxy!!.launch()
+            val wireGuardInstance = data.wireGuardInstance
+            if (wireGuardInstance != null) {
+                wireGuardInstance.start().getOrThrow()
+            } else {
+                data.proxy!!.launch()
+            }
         }
 
         fun startRunner() {
@@ -239,8 +257,9 @@ class BaseService {
             else startService(Intent(this, javaClass))
         }
 
-        fun killProcesses() {
+        suspend fun killProcesses() {
             data.proxy?.close()
+            data.wireGuardInstance?.stop()
             wakeLock?.apply {
                 release()
                 wakeLock = null
@@ -275,6 +294,7 @@ class BaseService {
                         data.closeReceiverRegistered = false
                     }
                     data.proxy = null
+                    data.wireGuardInstance = null
                 }
 
                 // change the state
@@ -296,20 +316,37 @@ class BaseService {
 
         suspend fun preInit() {
             DefaultNetworkListener.start(this) {
-                SagerNet.connectivity.getLinkProperties(it)?.also { link ->
-                    SagerNet.underlyingNetwork = it
-                    DataStore.vpnService?.updateUnderlyingNetwork()
-                    //
-                    val oldName = upstreamInterfaceName
-                    if (oldName != link.interfaceName) {
-                        upstreamInterfaceName = link.interfaceName
-                        Logs.step("Underlying network: ${oldName ?: "none"} -> ${link.interfaceName} (dns=${link.dnsServers.joinToString { d -> d.hostAddress ?: "?" }})")
+                val link = it?.let { network -> SagerNet.connectivity.getLinkProperties(network) }
+                if (link == null) {
+                    // Network lost (or none available yet): tell the Go core's router
+                    // there is no default interface right now, same as upstream libbox
+                    // does for interfaceIndex == -1. Previously nothing told the core
+                    // about this at all (see interface_monitor.go), so it always believed
+                    // there was no interface and paused all traffic dispatch regardless
+                    // of whether Android actually had a working network.
+                    if (upstreamInterfaceName != null) {
+                        Logs.step("Underlying network: $upstreamInterfaceName -> none")
                     }
-                    if (oldName != null && upstreamInterfaceName != null && oldName != upstreamInterfaceName) {
-                        Logs.d("Network changed: $oldName -> $upstreamInterfaceName")
-                        if (DataStore.networkChangeResetConnections) {
-                            Libcore.resetAllConnections(true)
-                        }
+                    upstreamInterfaceName = null
+                    Libcore.updateDefaultInterface("")
+                    return@start
+                }
+                SagerNet.underlyingNetwork = it
+                DataStore.vpnService?.updateUnderlyingNetwork()
+                //
+                val oldName = upstreamInterfaceName
+                if (oldName != link.interfaceName) {
+                    upstreamInterfaceName = link.interfaceName
+                    Logs.step("Underlying network: ${oldName ?: "none"} -> ${link.interfaceName} (dns=${link.dnsServers.joinToString { d -> d.hostAddress ?: "?" }})")
+                }
+                // Always push the current interface down to the Go core's router, not
+                // only on a name change: this also covers the very first callback after
+                // a cold start, where oldName starts out null and must still reach Go.
+                Libcore.updateDefaultInterface(link.interfaceName ?: "")
+                if (oldName != null && upstreamInterfaceName != null && oldName != upstreamInterfaceName) {
+                    Logs.d("Network changed: $oldName -> $upstreamInterfaceName")
+                    if (DataStore.networkChangeResetConnections) {
+                        Libcore.resetAllConnections(true)
                     }
                 }
             }
@@ -387,8 +424,20 @@ class BaseService {
                 "Profile: [${profile.displayType()}] ${profile.displayName()} " +
                         "@ ${profile.displayAddress()} (id=${profile.id})"
             )
-            val proxy = ProxyInstance(profile, this)
+            // A WireGuard profile runs through the standalone WG Tunnel engine instead of
+            // sing-box's own wireguard endpoint; everything else (VLESS, Shadowsocks, every
+            // other protocol, and WireGuard profiles that are part of a multi-outbound
+            // group/chain rather than standing alone - sing-box's wireguard endpoint still
+            // handles those) keeps using ProxyInstance/sing-box entirely unchanged below. See
+            // DeltaBoxWireGuardTunnelInstance's class doc for why this is a separate instance
+            // type rather than a ProxyInstance subclass.
+            val wireGuardBean = profile.requireBean() as? WireGuardBean
+            val proxy = if (wireGuardBean == null) ProxyInstance(profile, this) else null
             data.proxy = proxy
+            data.wireGuardInstance =
+                if (wireGuardBean != null) {
+                    DeltaBoxWireGuardTunnelInstance(profile, GlobalScope, DeltaBoxWireGuardProvider(this))
+                } else null
             BootReceiver.enabled = DataStore.persistAcrossReboot
             if (!data.closeReceiverRegistered) {
                 val filter = IntentFilter().apply {
@@ -424,6 +473,34 @@ class BaseService {
             runOnMainDispatcher {
                 try {
                     data.notification = createNotification(ServiceNotification.genTitle(profile))
+
+                    if (proxy == null) {
+                        // Standalone WireGuard engine path: TunnelBackend.start() (called from
+                        // startProcesses() above) already builds its own config from the
+                        // profile's WireGuardBean, owns its own VpnService instance, and runs its
+                        // own connectivity/handshake monitoring (Tunnel.Feature.ActiveConfigMonitor
+                        // / Recovery) - none of sing-box's config-build, GuardedProcessPool, or
+                        // verifyConnectivity(proxy) steps below apply here. preInit() is skipped
+                        // too: it exists purely to feed Android's default-network changes into
+                        // sing-box's own Go router via Libcore.updateDefaultInterface - this
+                        // engine tracks the default network itself, through the
+                        // DeltaBoxNetworkMonitor this instance's own DeltaBoxWireGuardProvider was
+                        // constructed with, independently of sing-box's Go core entirely.
+                        Logs.step("[1/2] Cleaning up old processes", SystemClock.elapsedRealtime() - t0)
+                        Executable.killAll()
+                        DataStore.currentProfile = profile.id
+                        Logs.step("[2/2] Starting WireGuard engine", SystemClock.elapsedRealtime() - t0)
+                        startProcesses()
+                        data.changeState(State.Connected)
+                        Logs.step("CONNECTED", SystemClock.elapsedRealtime() - t0)
+                        lateInit()
+                        // No explicit `data.connectingJob = null` needed here: this return is
+                        // still inside the enclosing try, so the `finally` block below (shared
+                        // with the sing-box path past this point) runs on the way out exactly as
+                        // it would for a normal fall-through, same as a return from inside any
+                        // other try/finally in Kotlin.
+                        return@runOnMainDispatcher
+                    }
 
                     Logs.step("[1/5] Cleaning up old processes", SystemClock.elapsedRealtime() - t0)
                     Executable.killAll()    // clean up old processes

@@ -3,9 +3,7 @@ import com.android.build.gradle.AbstractAppExtension
 import com.android.build.gradle.internal.api.BaseVariantOutputImpl
 import org.gradle.api.JavaVersion
 import org.gradle.api.Project
-import org.gradle.api.plugins.ExtensionAware
 import org.gradle.kotlin.dsl.getByName
-import org.jetbrains.kotlin.gradle.dsl.KotlinJvmOptions
 import java.util.Base64
 import java.util.Properties
 import kotlin.system.exitProcess
@@ -41,8 +39,13 @@ fun Project.requireLocalProperties(): Properties {
 
 fun Project.setupCommon() {
     android.apply {
-        buildToolsVersion = "35.0.1"
-        compileSdk = 35
+        // Bumped from "35.0.1"/35 to "37.0.0"/37: com.wgtunnel:backend-android,
+        // com.wgtunnel:backend-android-jni, and com.wgtunnel:hevtunnel (the standalone
+        // WireGuard engine's own libraries) declare a minCompileSdk of 37 themselves, and AGP
+        // fails the build otherwise ("Dependency ... requires libraries and applications that
+        // depend on it to compile against ... compileSdk of at least 37").
+        buildToolsVersion = "37.0.0"
+        compileSdk = 37
         defaultConfig {
             // Raised from 21 to 26: the WG Tunnel core libraries
             // (com.wgtunnel:backend / backend-android-jni / hevtunnel) that
@@ -53,7 +56,11 @@ fun Project.setupCommon() {
             // result; this was a deliberate, acknowledged tradeoff to bring in
             // that engine rather than re-implementing it.
             minSdk = 26
-            targetSdk = 35
+            // Bumped from 35 to 37 alongside compileSdk above, rather than left behind it:
+            // Android Studio/AGP both warn against (and this project's own long-standing
+            // targetSdk == compileSdk pairing above implies) a targetSdk that trails compileSdk,
+            // and there's no WireGuard-engine-specific reason to hold targetSdk back here.
+            targetSdk = 37
         }
         buildTypes {
             getByName("release") {
@@ -64,9 +71,7 @@ fun Project.setupCommon() {
             sourceCompatibility = JavaVersion.VERSION_1_8
             targetCompatibility = JavaVersion.VERSION_1_8
         }
-        (android as ExtensionAware).extensions.getByName<KotlinJvmOptions>("kotlinOptions").apply {
-            jvmTarget = JavaVersion.VERSION_1_8.toString()
-        }
+
         lint {
             showAll = true
             checkAllWarnings = true
@@ -115,6 +120,20 @@ fun Project.setupCommon() {
                     ).replace("-release", "").replace("-oss", "")
                 }
             }
+        }
+    }
+    // Migrated from the old `(android as ExtensionAware).extensions
+    // .getByName<KotlinJvmOptions>("kotlinOptions") { jvmTarget = ... }` DSL (which lived inside
+    // the android.apply{} block above): that API belonged to the org.jetbrains.kotlin.android
+    // plugin, which was just removed from app/build.gradle.kts (AGP 9.0+'s built-in Kotlin
+    // support replaces it and registers its own `kotlin` project extension instead - hence this
+    // sits at the Project level, as a sibling to android.apply{} above, rather than nested
+    // inside it). The replacement below is the DSL AGP 9's own migration guide ("Migrate the
+    // android.kotlinOptions{} DSL" step at
+    // https://developer.android.com/build/migrate-to-built-in-kotlin) documents for it.
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8)
         }
     }
 }

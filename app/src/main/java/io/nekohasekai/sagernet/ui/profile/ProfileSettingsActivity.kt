@@ -40,7 +40,7 @@ import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import io.nekohasekai.sagernet.widget.ListListener
-import kotlinx.parcelize.Parcelize
+import android.os.Parcel
 import kotlin.properties.Delegates
 
 @Suppress("UNCHECKED_CAST")
@@ -63,8 +63,26 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         }
     }
 
-    @Parcelize
-    data class ProfileIdArg(val profileId: Long, val groupId: Long) : Parcelable
+    // Parcelable implemented by hand here rather than via @Parcelize/kotlin-parcelize - see
+    // io.nekohasekai.sagernet.aidl.TrafficData's class doc for why.
+    data class ProfileIdArg(val profileId: Long, val groupId: Long) : Parcelable {
+        constructor(parcel: Parcel) : this(
+            profileId = parcel.readLong(),
+            groupId = parcel.readLong(),
+        )
+
+        override fun writeToParcel(dest: Parcel, flags: Int) {
+            dest.writeLong(profileId)
+            dest.writeLong(groupId)
+        }
+
+        override fun describeContents(): Int = 0
+
+        companion object CREATOR : Parcelable.Creator<ProfileIdArg> {
+            override fun createFromParcel(parcel: Parcel) = ProfileIdArg(parcel)
+            override fun newArray(size: Int): Array<ProfileIdArg?> = arrayOfNulls(size)
+        }
+    }
     class DeleteConfirmationDialogFragment : AlertDialogFragment<ProfileIdArg, Empty>() {
         override fun AlertDialog.Builder.prepare(listener: DialogInterface.OnClickListener) {
             setTitle(R.string.delete_confirm_prompt)

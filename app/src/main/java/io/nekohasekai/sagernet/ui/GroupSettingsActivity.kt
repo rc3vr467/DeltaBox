@@ -29,7 +29,7 @@ import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.widget.ListListener
 import io.nekohasekai.sagernet.widget.OutboundPreference
-import kotlinx.parcelize.Parcelize
+import android.os.Parcel
 import moe.matsuri.nb4a.ui.SimpleMenuPreference
 
 @Suppress("UNCHECKED_CAST")
@@ -177,8 +177,22 @@ class GroupSettingsActivity(
         }
     }
 
-    @Parcelize
-    data class GroupIdArg(val groupId: Long) : Parcelable
+    // Parcelable implemented by hand here rather than via @Parcelize/kotlin-parcelize - see
+    // io.nekohasekai.sagernet.aidl.TrafficData's class doc for why.
+    data class GroupIdArg(val groupId: Long) : Parcelable {
+        constructor(parcel: Parcel) : this(groupId = parcel.readLong())
+
+        override fun writeToParcel(dest: Parcel, flags: Int) {
+            dest.writeLong(groupId)
+        }
+
+        override fun describeContents(): Int = 0
+
+        companion object CREATOR : Parcelable.Creator<GroupIdArg> {
+            override fun createFromParcel(parcel: Parcel) = GroupIdArg(parcel)
+            override fun newArray(size: Int): Array<GroupIdArg?> = arrayOfNulls(size)
+        }
+    }
     class DeleteConfirmationDialogFragment : AlertDialogFragment<GroupIdArg, Empty>() {
         override fun AlertDialog.Builder.prepare(listener: DialogInterface.OnClickListener) {
             setTitle(R.string.delete_group_prompt)

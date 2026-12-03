@@ -2,9 +2,23 @@
 
 plugins {
     id("com.android.application")
-    id("kotlin-android")
+    // `id("kotlin-android")` removed: AGP 9.0+ has built-in Kotlin support enabled by default,
+    // and applying org.jetbrains.kotlin.android (aka "kotlin-android") alongside it throws
+    // "Cannot add extension with name 'kotlin', as there is an extension already registered
+    // with that name" - AGP 9 registers that extension itself now. See
+    // https://developer.android.com/build/migrate-to-built-in-kotlin's "Remove the kotlin-android
+    // plugin" migration step. Built-in Kotlin only replaces kotlin-android specifically, per
+    // that same migration guide - kotlin-parcelize (see the comment just below) is removed for
+    // an unrelated reason of its own, not because built-in Kotlin requires it.
     id("com.google.devtools.ksp")
-    id("kotlin-parcelize")
+    // `id("kotlin-parcelize")` removed: every @Parcelize class in this codebase (RuleEntity,
+    // TrafficData, SpeedDisplayData, and the ProfileIdArg/GroupIdArg nested classes in
+    // ProfileSettingsActivity/RouteSettingsActivity/GroupSettingsActivity) was converted to a
+    // hand-written Parcelable implementation instead, working around kotlin-parcelize's own
+    // known incompatibility with AGP 9's built-in Kotlin (code generation silently fails, or
+    // conflicts with KSP - see google/ksp#3053 and IndiaOlx/media-picker-android#35). The plugin
+    // is no longer applied anywhere in this module, so it's removed here rather than left
+    // declared-but-unused.
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 

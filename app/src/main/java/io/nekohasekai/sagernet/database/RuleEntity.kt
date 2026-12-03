@@ -1,13 +1,18 @@
 package io.nekohasekai.sagernet.database
 
+import android.os.Parcel
 import android.os.Parcelable
 import androidx.room.*
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ktx.app
-import kotlinx.parcelize.Parcelize
 
+/**
+ * Parcelable implemented by hand here rather than via @Parcelize/kotlin-parcelize - see
+ * io.nekohasekai.sagernet.aidl.TrafficData's class doc for why. This class's Room annotations
+ * (@Entity, @TypeConverters, the nested Dao) are all unrelated to that and are left exactly as
+ * they were.
+ */
 @Entity(tableName = "rules")
-@Parcelize
 @TypeConverters(StringCollectionConverter::class)
 data class RuleEntity(
     @PrimaryKey(autoGenerate = true) var id: Long = 0L,
@@ -26,6 +31,47 @@ data class RuleEntity(
     var outbound: Long = 0,
     var packages: Set<String> = emptySet(),
 ) : Parcelable {
+
+    constructor(parcel: Parcel) : this(
+        id = parcel.readLong(),
+        name = parcel.readString() ?: "",
+        config = parcel.readString() ?: "",
+        userOrder = parcel.readLong(),
+        enabled = parcel.readByte() != 0.toByte(),
+        domains = parcel.readString() ?: "",
+        ip = parcel.readString() ?: "",
+        port = parcel.readString() ?: "",
+        sourcePort = parcel.readString() ?: "",
+        network = parcel.readString() ?: "",
+        source = parcel.readString() ?: "",
+        protocol = parcel.readString() ?: "",
+        outbound = parcel.readLong(),
+        packages = (parcel.createStringArrayList() ?: arrayListOf()).toSet(),
+    )
+
+    override fun writeToParcel(dest: Parcel, flags: Int) {
+        dest.writeLong(id)
+        dest.writeString(name)
+        dest.writeString(config)
+        dest.writeLong(userOrder)
+        dest.writeByte(if (enabled) 1 else 0)
+        dest.writeString(domains)
+        dest.writeString(ip)
+        dest.writeString(port)
+        dest.writeString(sourcePort)
+        dest.writeString(network)
+        dest.writeString(source)
+        dest.writeString(protocol)
+        dest.writeLong(outbound)
+        dest.writeStringList(packages.toList())
+    }
+
+    override fun describeContents(): Int = 0
+
+    companion object CREATOR : Parcelable.Creator<RuleEntity> {
+        override fun createFromParcel(parcel: Parcel) = RuleEntity(parcel)
+        override fun newArray(size: Int): Array<RuleEntity?> = arrayOfNulls(size)
+    }
 
     fun displayName(): String {
         return name.takeIf { it.isNotBlank() } ?: "Rule $id"

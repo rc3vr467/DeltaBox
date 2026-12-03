@@ -38,7 +38,7 @@ import io.nekohasekai.sagernet.utils.PackageCache
 import io.nekohasekai.sagernet.widget.AppListPreference
 import io.nekohasekai.sagernet.widget.ListListener
 import io.nekohasekai.sagernet.widget.OutboundPreference
-import kotlinx.parcelize.Parcelize
+import android.os.Parcel
 import moe.matsuri.nb4a.ui.EditConfigPreference
 
 @Suppress("UNCHECKED_CAST")
@@ -193,8 +193,22 @@ class RouteSettingsActivity(
         }
     }
 
-    @Parcelize
-    data class ProfileIdArg(val ruleId: Long) : Parcelable
+    // Parcelable implemented by hand here rather than via @Parcelize/kotlin-parcelize - see
+    // io.nekohasekai.sagernet.aidl.TrafficData's class doc for why.
+    data class ProfileIdArg(val ruleId: Long) : Parcelable {
+        constructor(parcel: Parcel) : this(ruleId = parcel.readLong())
+
+        override fun writeToParcel(dest: Parcel, flags: Int) {
+            dest.writeLong(ruleId)
+        }
+
+        override fun describeContents(): Int = 0
+
+        companion object CREATOR : Parcelable.Creator<ProfileIdArg> {
+            override fun createFromParcel(parcel: Parcel) = ProfileIdArg(parcel)
+            override fun newArray(size: Int): Array<ProfileIdArg?> = arrayOfNulls(size)
+        }
+    }
     class DeleteConfirmationDialogFragment : AlertDialogFragment<ProfileIdArg, Empty>() {
         override fun AlertDialog.Builder.prepare(listener: DialogInterface.OnClickListener) {
             setTitle(R.string.delete_route_prompt)

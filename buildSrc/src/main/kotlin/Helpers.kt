@@ -4,6 +4,9 @@ import com.android.build.gradle.internal.api.BaseVariantOutputImpl
 import org.gradle.api.JavaVersion
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.getByName
+import org.gradle.kotlin.dsl.getByType
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinBaseExtension
 import java.util.Base64
 import java.util.Properties
 import kotlin.system.exitProcess
@@ -128,13 +131,15 @@ fun Project.setupCommon() {
     // plugin, which was just removed from app/build.gradle.kts (AGP 9.0+'s built-in Kotlin
     // support replaces it and registers its own `kotlin` project extension instead - hence this
     // sits at the Project level, as a sibling to android.apply{} above, rather than nested
-    // inside it). The replacement below is the DSL AGP 9's own migration guide ("Migrate the
-    // android.kotlinOptions{} DSL" step at
-    // https://developer.android.com/build/migrate-to-built-in-kotlin) documents for it.
-    kotlin {
-        compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8)
-        }
+    // inside it). AGP 9's own migration guide ("Migrate the android.kotlinOptions{} DSL" step at
+    // https://developer.android.com/build/migrate-to-built-in-kotlin) shows this as a bare
+    // `kotlin { compilerOptions { ... } }` block, but that short form is only available inside
+    // an actual .gradle.kts script (org.gradle.kotlin.dsl.* and this extension's DSL accessor
+    // are both implicitly imported there) - this file is a plain .kt file in buildSrc, where
+    // neither is, so the extension has to be looked up explicitly instead, the same way
+    // `private val Project.android` above already does for the android {} extension.
+    extensions.getByType<KotlinBaseExtension>().compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_1_8)
     }
 }
 

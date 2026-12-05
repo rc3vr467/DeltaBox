@@ -5,8 +5,10 @@ import org.gradle.api.JavaVersion
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.getByName
 import org.gradle.kotlin.dsl.getByType
+import org.jetbrains.kotlin.gradle.dsl.HasConfigurableKotlinCompilerOptions
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinBaseExtension
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmCompilerOptions
 import java.util.Base64
 import java.util.Properties
 import kotlin.system.exitProcess
@@ -138,8 +140,13 @@ fun Project.setupCommon() {
     // are both implicitly imported there) - this file is a plain .kt file in buildSrc, where
     // neither is, so the extension has to be looked up explicitly instead, the same way
     // `private val Project.android` above already does for the android {} extension.
-    extensions.getByType<KotlinBaseExtension>().compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_1_8)
+    extensions.getByType<KotlinBaseExtension>().let { kotlinExtension ->
+        if (kotlinExtension is HasConfigurableKotlinCompilerOptions<*>) {
+            val options = kotlinExtension.compilerOptions
+            if (options is KotlinJvmCompilerOptions) {
+                options.jvmTarget.set(JvmTarget.JVM_1_8)
+            }
+        }
     }
 }
 

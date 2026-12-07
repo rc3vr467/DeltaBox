@@ -123,8 +123,13 @@ fun Project.setupCommon() {
             }
             getByName("debug") {
                 applicationIdSuffix = "debug"
-                debuggable(true)
-                jniDebuggable(true)
+                // `debuggable(true)`/`jniDebuggable(true)` (method-call syntax) are from
+                // com.android.build.gradle.internal.dsl.BuildType, the legacy Groovy-era DSL
+                // implementation - the ApplicationBuildType interface this `getByName` block now
+                // resolves to (since the AbstractAppExtension cast was removed above) only
+                // exposes these as plain `var` properties.
+                isDebuggable = true
+                isJniDebuggable = true
             }
         }
     }

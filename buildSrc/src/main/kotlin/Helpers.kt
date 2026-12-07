@@ -1,6 +1,6 @@
 import com.android.build.api.dsl.ApplicationExtension
-import com.android.build.gradle.AbstractAppExtension
-import com.android.build.gradle.internal.api.BaseVariantOutputImpl
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import com.android.build.api.variant.impl.VariantOutputImpl
 import org.gradle.api.JavaVersion
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.getByName
@@ -102,28 +102,40 @@ fun Project.setupCommon() {
                 )
             )
         }
-        (this as? AbstractAppExtension)?.apply {
-            buildTypes {
-                getByName("release") {
-                    isShrinkResources = true
-                    if (System.getenv("nkmr_minify") == "0") {
-                        isShrinkResources = false
-                        isMinifyEnabled = false
-                    }
-                }
-                getByName("debug") {
-                    applicationIdSuffix = "debug"
-                    debuggable(true)
-                    jniDebuggable(true)
+        // Previously `(this as? AbstractAppExtension)?.apply { buildTypes { ... };
+        // applicationVariants.forEach { ... } }`: AbstractAppExtension is the pre-AGP-9 BaseVariant
+        // API's extension type, which `this` (AGP 9's ApplicationExtensionImpl$AgpDecorated) is
+        // no longer an instance of - so that `as?` would now silently evaluate to null and skip
+        // this whole block (buildTypes included) every time, not just the applicationVariants
+        // part of it, rather than throwing. buildTypes itself needs no such cast (it's on the
+        // modern ApplicationExtension interface too); only the output-renaming loop below it
+        // actually relied on the legacy BaseVariant API, so that part alone is migrated to
+        // androidComponents.onVariants - see the "Renaming an APK" recipe at
+        // https://developer.android.com/build/releases/gradle-plugin-roadmap and
+        // https://developer.android.com/agents/skills/build/agp/agp-9-upgrade/references/recipes.
+        buildTypes {
+            getByName("release") {
+                isShrinkResources = true
+                if (System.getenv("nkmr_minify") == "0") {
+                    isShrinkResources = false
+                    isMinifyEnabled = false
                 }
             }
-            applicationVariants.forEach { variant ->
-                variant.outputs.forEach {
-                    it as BaseVariantOutputImpl
-                    it.outputFileName = it.outputFileName.replace(
-                        "app", "${project.name}-" + variant.versionName
+            getByName("debug") {
+                applicationIdSuffix = "debug"
+                debuggable(true)
+                jniDebuggable(true)
+            }
+        }
+    }
+    extensions.getByType<ApplicationAndroidComponentsExtension>().onVariants { variant ->
+        variant.outputs.forEach { output ->
+            if (output is VariantOutputImpl) {
+                output.outputFileName.set(
+                    output.outputFileName.get().replace(
+                        "app", "${project.name}-" + output.versionName.orNull
                     ).replace("-release", "").replace("-oss", "")
-                }
+                )
             }
         }
     }
@@ -194,7 +206,11 @@ fun Project.setupApp() {
     setupAppCommon()
 
     android.apply {
-        this as AbstractAppExtension
+        // No `this as AbstractAppExtension` cast anymore: buildTypes/splits/flavorDimensions/
+        // productFlavors below are all on the modern ApplicationExtension interface already (the
+        // cast was only ever needed for applicationVariants further down, which is migrated to
+        // androidComponents.onVariants below instead - same reasoning as setupCommon()'s own
+        // AbstractAppExtension cast removal above).
 
         buildTypes {
             getByName("release") {
@@ -229,23 +245,6 @@ fun Project.setupApp() {
             }
         }
 
-        applicationVariants.all {
-            outputs.all {
-                this as BaseVariantOutputImpl
-                val isPreview = outputFileName.contains("-preview")
-                outputFileName = if (isPreview) {
-                    outputFileName.replace(
-                        project.name,
-                        "DeltaBox"
-                    ).replace("-preview", "")
-                } else {
-                    outputFileName.replace(project.name, "DeltaBox")
-                        .replace("-release", "")
-                        .replace("-oss", "")
-                }
-            }
-        }
-
         for (abi in listOf("Arm64", "Arm", "X64", "X86")) {
             tasks.create("assemble" + abi + "FdroidRelease") {
                 dependsOn("assembleFdroidRelease")
@@ -254,6 +253,27 @@ fun Project.setupApp() {
 
         sourceSets.getByName("main").apply {
             jniLibs.srcDir("executableSo")
+        }
+    }
+    // Previously `(android as AbstractAppExtension).applicationVariants.all { outputs.all { ... } }`
+    // just above - migrated the same way, and for the same reason, as setupCommon()'s own
+    // applicationVariants rename above (that one tagged with project.name/versionName; this one
+    // with the fixed "DeltaBox" name and its own -preview handling).
+    extensions.getByType<ApplicationAndroidComponentsExtension>().onVariants { variant ->
+        variant.outputs.forEach { output ->
+            if (output is VariantOutputImpl) {
+                val outputFileName = output.outputFileName.get()
+                val isPreview = outputFileName.contains("-preview")
+                output.outputFileName.set(
+                    if (isPreview) {
+                        outputFileName.replace(project.name, "DeltaBox").replace("-preview", "")
+                    } else {
+                        outputFileName.replace(project.name, "DeltaBox")
+                            .replace("-release", "")
+                            .replace("-oss", "")
+                    }
+                )
+            }
         }
     }
 }

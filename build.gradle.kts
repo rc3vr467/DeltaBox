@@ -1,19 +1,21 @@
-// Top-level build file where you can add configuration options common to all sub-projects/modules.
-allprojects {
-    apply(from = "${rootProject.projectDir}/repositories.gradle.kts")
-}
-
-tasks.register<Delete>("clean") {
-    delete(rootProject.buildDir)
-}
-
+// buildscript{} MUST be the very first statement in this file - Gradle only special-cases
+// buildscript{} extraction (to configure the script's own classpath before anything else
+// is compiled/evaluated) when it is literally the first block. Previously this block sat
+// below allprojects{} and the clean task, so Gradle treated it as an ordinary, oddly-placed
+// statement instead of the classpath-configuring block it's meant to be - the kotlin-stdlib
+// dependency version still got bumped to 2.4.10 (visible in build logs as
+// "jetified-kotlin-stdlib-2.4.10.jar"), but the actual Kotlin compiler used by built-in
+// Kotlin's KotlinCompile task stayed at the old 2.2.0, because that part of the override
+// never took effect in time. Moving this block to the top (before even allprojects{} and
+// the clean task) is the fix for that.
+//
 // THE FIX for the Kotlin metadata mismatch ("the actual metadata version is 2.4.0, but
 // the compiler version 2.2.0 can read versions up to 2.3.0"): AGP 9.1.1's built-in Kotlin
 // bundles KGP 2.2.10 by default. com.wgtunnel's published artifacts
 // (parser/backend/backend-android-jni/hevtunnel 1.2.0, and the kotlin-stdlib they depend
 // on) carry Kotlin 2.4.0 metadata, which a 2.2.x compiler can't read.
 //
-// Two earlier attempts at this didn't work and are recorded here so they aren't retried:
+// Earlier attempts at this didn't work and are recorded here so they aren't retried:
 //  1. Setting org.jetbrains.kotlin.plugin.serialization's version to 2.4.10 in the
 //     plugins{} block below - that plugin is just a compiler plugin and has no effect on
 //     which KGP version built-in Kotlin uses.
@@ -25,14 +27,18 @@ tasks.register<Delete>("clean") {
 //     org.jetbrains.kotlin.android on the classpath itself (unversioned), so asking the
 //     plugins{} DSL to additionally resolve a specific version of the same plugin ID
 //     conflicts with that existing, version-less entry.
+//  3. Adding the buildscript{} classpath override below, but placed after allprojects{}
+//     and the clean task instead of as the file's first statement - this is the ordering
+//     bug described above: it changed the dependency graph but not the compiler worker.
 //
 // The actually-documented mechanism (Google's AGP 9.0.0 release notes, "Upgrade to a
 // higher KGP version": https://developer.android.com/build/releases/agp-9-0-0-release-notes)
 // is a buildscript classpath dependency on kotlin-gradle-plugin itself, which built-in
 // Kotlin then aligns to instead of its own bundled 2.2.10 - this works *with* built-in
 // Kotlin staying enabled, no plugins{} entry and no android.builtInKotlin=false needed.
+//
 // buildscript{} has its own repositories scope, separate from the project-level
-// repositories.gradle.kts applied via allprojects{} above (that one only configures
+// repositories.gradle.kts applied via allprojects{} below (that one only configures
 // project dependency repos, not the buildscript classpath) - so it needs its own
 // repositories{} block, not an apply(from=...) of that file.
 buildscript {
@@ -55,7 +61,16 @@ plugins {
     // Required by com.wgtunnel:parser (its Config/PeerSection/InterfaceSection models
     // are @Serializable), pulled in as part of the standalone WireGuard engine. This
     // plugin ID is resolved independently through the normal plugins{} DSL (the
-    // buildscript classpath above only affects which KGP build-in Kotlin aligns to), so
+    // buildscript classpath above only affects which KGP built-in Kotlin aligns to), so
     // it still needs its own explicit, compatible version here.
     id("org.jetbrains.kotlin.plugin.serialization") version "2.4.10" apply false
+}
+
+// Top-level build file where you can add configuration options common to all sub-projects/modules.
+allprojects {
+    apply(from = "${rootProject.projectDir}/repositories.gradle.kts")
+}
+
+tasks.register<Delete>("clean") {
+    delete(rootProject.buildDir)
 }

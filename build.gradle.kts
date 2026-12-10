@@ -30,12 +30,24 @@
 //  3. Adding the buildscript{} classpath override below, but placed after allprojects{}
 //     and the clean task instead of as the file's first statement - this is the ordering
 //     bug described above: it changed the dependency graph but not the compiler worker.
+//  4. Having this override only here, at the root, without the identical override also in
+//     buildSrc/build.gradle.kts. buildSrc is built and loaded *before* this root project,
+//     and its resolved classpath becomes the *parent* classloader for every script in the
+//     main build, this file included - so buildSrc's own `com.android.tools.build:gradle`
+//     dependency (with no KGP override of its own) loaded AGP's bundled KGP 2.2.10 into
+//     that parent classloader first, and this file's buildscript{} override, evaluated
+//     afterward in a child scope, could never retroactively replace it. See
+//     buildSrc/build.gradle.kts for the actual fix (the same classpath line added there
+//     too) and https://github.com/customerio/customerio-android/pull/947, which hit and
+//     documented this exact buildSrc-classpath-precedence problem.
 //
 // The actually-documented mechanism (Google's AGP 9.0.0 release notes, "Upgrade to a
 // higher KGP version": https://developer.android.com/build/releases/agp-9-0-0-release-notes)
 // is a buildscript classpath dependency on kotlin-gradle-plugin itself, which built-in
 // Kotlin then aligns to instead of its own bundled 2.2.10 - this works *with* built-in
 // Kotlin staying enabled, no plugins{} entry and no android.builtInKotlin=false needed.
+// This override must be declared in every Gradle build that loads before or alongside the
+// main build - here, that means both this file and buildSrc/build.gradle.kts.
 //
 // buildscript{} has its own repositories scope, separate from the project-level
 // repositories.gradle.kts applied via allprojects{} below (that one only configures

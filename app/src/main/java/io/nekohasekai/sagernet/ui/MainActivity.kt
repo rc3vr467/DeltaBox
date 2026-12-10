@@ -56,6 +56,14 @@ class MainActivity : ThemedActivity(),
     OnPreferenceDataStoreChangeListener,
     NavigationView.OnNavigationItemSelectedListener {
 
+    companion object {
+        // Used by WebMainActivity.openNative() to hand off a navigation target from the web
+        // UI to a native screen: Intent(this, MainActivity::class.java).putExtra(EXTRA_NAV, target).
+        // The accepted values mirror openNative()'s own `when (target)` cases exactly
+        // ("assets", "split", "route", "blackwall") so both sides stay in sync.
+        const val EXTRA_NAV = "io.nekohasekai.sagernet.ui.MainActivity.EXTRA_NAV"
+    }
+
     lateinit var binding: LayoutMainBinding
     lateinit var navigation: NavigationView
 
@@ -137,6 +145,11 @@ class MainActivity : ThemedActivity(),
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
 
+        intent.getStringExtra(EXTRA_NAV)?.let { target ->
+            openNativeNavTarget(target)
+            return
+        }
+
         val uri = intent.data ?: return
 
         runOnDefaultDispatcher {
@@ -145,6 +158,17 @@ class MainActivity : ThemedActivity(),
             } else {
                 importProfile(uri)
             }
+        }
+    }
+
+    // Mirrors WebMainActivity.openNative()'s own `when (target)` exactly, so both sides of the
+    // web-to-native handoff (EXTRA_NAV) stay in sync.
+    private fun openNativeNavTarget(target: String) {
+        when (target) {
+            "assets" -> startActivity(Intent(this, AssetsActivity::class.java))
+            "split" -> startActivity(Intent(this, AppManagerActivity::class.java))
+            "route" -> startActivity(Intent(this, RouteActivity::class.java))
+            "blackwall" -> startActivity(Intent(this, BlackWallActivity::class.java))
         }
     }
 

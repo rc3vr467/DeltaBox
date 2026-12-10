@@ -80,7 +80,10 @@ class DeltaBoxNetworkMonitor(context: Context) : NetworkMonitor {
         capabilities: NetworkCapabilities?,
         linkProperties: LinkProperties?,
     ) {
-        val hasIpv6 = linkProperties?.linkAddresses?.any { it.address is java.net.Inet6Address }
+        // NetworkSnapshot.hasIpv6 is a non-null Boolean, but linkProperties (and thus
+        // linkAddresses) can be null before the system has reported any for this network -
+        // treat "no link properties yet" the same as "no IPv6 address seen yet": false.
+        val hasIpv6 = linkProperties?.linkAddresses?.any { it.address is java.net.Inet6Address } ?: false
         val isUsable = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true ||
             capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
         _networkState.value =

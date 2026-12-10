@@ -64,7 +64,16 @@ class DeltaBoxWireGuardTunnelInstance(
             // IncludedApplications/ExcludedApplications list this engine was given gets
             // installed on Android - it isn't itself that list, so flipping this alone won't
             // restore the feature.
-            override val strictSplitTunnel: Boolean = false
+            //
+            // No `override` here: the compiler itself ("strictSplitTunnel overrides nothing")
+            // confirms com.wgtunnel:parser/backend 1.2.0's actual published Tunnel interface
+            // predates this property - it exists on the wgtunnel/core repo's current `master`
+            // (added alongside its newer multihop support: entryIpStrategy,
+            // entryDynamicDnsRecovery) but not yet in the 1.2.0 release this project depends
+            // on. Kept as a plain, non-overriding property so this keeps compiling against
+            // 1.2.0 now and will start actually overriding automatically, with no code change
+            // needed, whenever this dependency is bumped to a release that has it.
+            val strictSplitTunnel: Boolean = false
 
             override val ipStrategy: Tunnel.IpStrategy = Tunnel.IpStrategy.PreferIpv6()
             override val features: Set<Tunnel.Feature> =

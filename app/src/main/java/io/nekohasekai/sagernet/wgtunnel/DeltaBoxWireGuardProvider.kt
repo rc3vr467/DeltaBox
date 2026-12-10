@@ -93,6 +93,11 @@ class DeltaBoxWireGuardProvider(override val context: Context) : AndroidApplicat
                 is Tunnel.State.Up.Healthy -> context.getString(R.string.vpn_connected)
                 is Tunnel.State.Up.HandshakeFailure -> context.getString(R.string.connection_test_fail)
                 is Tunnel.State.Up -> context.getString(R.string.connecting)
+                // Starting/Stopping are transitional states added in a newer wgtunnel release
+                // than this `when` originally covered - both are mid-transition, same as the
+                // generic Up (not-yet-Healthy) case just above, so they share its string.
+                is Tunnel.State.Starting -> context.getString(R.string.connecting)
+                is Tunnel.State.Stopping -> context.getString(R.string.connecting)
                 Tunnel.State.Down, null -> context.getString(R.string.not_connected)
             }
         val title =

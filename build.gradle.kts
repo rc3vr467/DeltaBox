@@ -7,37 +7,55 @@ tasks.register<Delete>("clean") {
     delete(rootProject.buildDir)
 }
 
+// THE FIX for the Kotlin metadata mismatch ("the actual metadata version is 2.4.0, but
+// the compiler version 2.2.0 can read versions up to 2.3.0"): AGP 9.1.1's built-in Kotlin
+// bundles KGP 2.2.10 by default. com.wgtunnel's published artifacts
+// (parser/backend/backend-android-jni/hevtunnel 1.2.0, and the kotlin-stdlib they depend
+// on) carry Kotlin 2.4.0 metadata, which a 2.2.x compiler can't read.
+//
+// Two earlier attempts at this didn't work and are recorded here so they aren't retried:
+//  1. Setting org.jetbrains.kotlin.plugin.serialization's version to 2.4.10 in the
+//     plugins{} block below - that plugin is just a compiler plugin and has no effect on
+//     which KGP version built-in Kotlin uses.
+//  2. Declaring id("org.jetbrains.kotlin.android") version "2.4.10" apply false in the
+//     plugins{} block - this failed with "Error resolving plugin
+//     org.jetbrains.kotlin.android]: The request for this plugin could not be satisfied
+//     because the plugin is already on the classpath with an unknown version, so
+//     compatibility cannot be checked." Built-in Kotlin already puts
+//     org.jetbrains.kotlin.android on the classpath itself (unversioned), so asking the
+//     plugins{} DSL to additionally resolve a specific version of the same plugin ID
+//     conflicts with that existing, version-less entry.
+//
+// The actually-documented mechanism (Google's AGP 9.0.0 release notes, "Upgrade to a
+// higher KGP version": https://developer.android.com/build/releases/agp-9-0-0-release-notes)
+// is a buildscript classpath dependency on kotlin-gradle-plugin itself, which built-in
+// Kotlin then aligns to instead of its own bundled 2.2.10 - this works *with* built-in
+// Kotlin staying enabled, no plugins{} entry and no android.builtInKotlin=false needed.
+// buildscript{} has its own repositories scope, separate from the project-level
+// repositories.gradle.kts applied via allprojects{} above (that one only configures
+// project dependency repos, not the buildscript classpath) - so it needs its own
+// repositories{} block, not an apply(from=...) of that file.
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.10")
+    }
+}
+
 plugins {
     // Bumped again, from 2.3.6 to 2.3.14 (latest stable on Maven Central as of this
-    // writing): needed to track the Kotlin compiler bump to 2.4.10 just below - KSP
-    // 2.3.x's own compatibility table requires "Kotlin Gradle Plugin (KGP) 2.2.10 or
-    // higher" (https://github.com/google/ksp), and since KSP 2.3.0 its version
-    // numbering is independent of the exact Kotlin version (unlike the old
-    // 2.0.21-1.0.27-style tags), so there's no single KSP version "matched" to 2.4.10
-    // specifically - 2.3.14 is simply the newest available, carrying the most bug fixes.
+    // writing): needed to track the Kotlin compiler bump to 2.4.10 above - KSP 2.3.x's
+    // own compatibility table requires "Kotlin Gradle Plugin (KGP) 2.2.10 or higher"
+    // (https://github.com/google/ksp).
     id("com.google.devtools.ksp") version "2.3.14" apply false
     // Required by com.wgtunnel:parser (its Config/PeerSection/InterfaceSection models
-    // are @Serializable), pulled in as part of the standalone WireGuard engine.
-    // NOTE: this plugin's own version does NOT control the built-in-Kotlin compiler
-    // version (that was tried here previously and didn't work - the build still ran
-    // Kotlin 2.2.0, because org.jetbrains.kotlin.plugin.serialization is just a
-    // compiler plugin and isn't part of Gradle's KGP-alignment mechanism). Kept at a
-    // version compatible with the 2.4.10 compiler forced below.
+    // are @Serializable), pulled in as part of the standalone WireGuard engine. This
+    // plugin ID is resolved independently through the normal plugins{} DSL (the
+    // buildscript classpath above only affects which KGP build-in Kotlin aligns to), so
+    // it still needs its own explicit, compatible version here.
     id("org.jetbrains.kotlin.plugin.serialization") version "2.4.10" apply false
-    // THE ACTUAL FIX for the Kotlin metadata mismatch ("the actual metadata version is
-    // 2.4.0, but the compiler version 2.2.0 can read versions up to 2.3.0"): AGP 9.1.1's
-    // built-in Kotlin bundles KGP 2.2.10 by default, and that version is fixed to the
-    // AGP version - it is not influenced by any other plugin's declared version.
-    // com.wgtunnel's published artifacts (parser/backend/backend-android-jni/hevtunnel
-    // 1.2.0, and the kotlin-stdlib they depend on) carry Kotlin 2.4.0 metadata, which a
-    // 2.2.x compiler can't read.
-    // Per Google's current built-in-Kotlin version-bump instructions
-    // (https://developer.android.com/build/releases/about-agp, "Update the Android
-    // Gradle plugin" section), the supported way to raise the built-in Kotlin compiler
-    // version is to declare org.jetbrains.kotlin.android here at root, apply false, with
-    // the desired version - NOT to apply it in any module (that still throws "Cannot add
-    // extension with name 'kotlin'..." under built-in Kotlin, which is why it's correctly
-    // absent from app/build.gradle.kts). Declaring it only here, unapplied, just pins the
-    // version Gradle's automatic KGP alignment resolves to build-wide.
-    id("org.jetbrains.kotlin.android") version "2.4.10" apply false
 }

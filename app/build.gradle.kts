@@ -104,9 +104,23 @@ dependencies {
         exclude(group = "androidx.appcompat")
     }
 
-    implementation("androidx.room:room-runtime:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
+    // Bumped from 2.6.1: Room 2.6.1's KSP2 code generation for a plain `suspend fun` DAO
+    // method (e.g. ProxyGroup.Dao.subscriptions()) is buggy against newer Kotlin/KSP -
+    // it emits two mismatched Java overloads of the generated _Impl method (one with a
+    // Continuation<? super List<ProxyGroup>> parameter matching the Dao interface, one
+    // with a Continuation<List<ProxyGroup>> that doesn't), which javac then rejects as a
+    // "name clash ... have the same erasure" between two methods neither of which counts
+    // as overriding the Dao interface's actual abstract method. This is a known Room
+    // 2.6.1 + KSP2 codegen bug, fixed since Room 2.7 (verified fix in a sibling
+    // NekoBox-for-Android-based project's own 2.6.1->2.7.2 bump, PR #8 on
+    // hawkff/NekoBoxForAndroid, which also confirmed Roomigrant 0.3.4 below stays
+    // compatible). 2.8.5 is the current stable Room 2.x release as of this writing -
+    // still the same room-runtime/room-compiler/room-ktx, @Dao/@Query/@Delete annotation
+    // API as 2.6.1 (unlike the unrelated, separately-versioned Room 3.0, which is a
+    // breaking Kotlin-first rewrite) - so this is a same-API bugfix bump, not a migration.
+    implementation("androidx.room:room-runtime:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
     implementation("com.github.MatrixDev.Roomigrant:RoomigrantLib:0.3.4")
     ksp("com.github.MatrixDev.Roomigrant:RoomigrantCompiler:0.3.4")
 

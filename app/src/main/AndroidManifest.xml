@@ -295,6 +295,43 @@
             </intent-filter>
         </service>
 
+        <!--
+          com.wgtunnel:backend-android-jni's own merged-in manifest (backend/src/androidMain/
+          AndroidManifest.xml in wgtunnel/core) declares VpnCompanionService, its own
+          com.wgtunnel.backend.service.VpnService (a distinct class from
+          io.nekohasekai.sagernet.bg.VpnService above, despite the same simple name), and
+          TunnelService with no android:process, so by default all three run in this app's
+          MAIN process. But DeltaBoxWireGuardTunnelInstance/TunnelBackend - whose init {} block
+          is what calls BackendRuntime.install(runtimeManager, this, applicationProvider) - only
+          ever gets constructed from io.nekohasekai.sagernet.bg.VpnService above, which is
+          android:process=":bg". BackendRuntime is a plain Kotlin `object` (a JVM singleton),
+          which is NOT shared across Android processes - each process gets its own instance. So
+          the install() call in the :bg process's BackendRuntime never reaches the main
+          process's BackendRuntime that VpnCompanionService.onCreate() reads from, which is why
+          it crashes with "BackendRuntime.install() not called" (see app runtime crash logs:
+          VpnCompanionService.onCreate failing right after TunnelBackend's own
+          "VPN: creating TUN/routes/firewall" log line, in a different PID).
+          tools:node="merge" here keeps every other attribute/child these three already declare
+          in that library manifest and only adds android:process, moving all three into the
+          same :bg process TunnelBackend/BackendRuntime.install() actually runs in - the
+          documented way to override a merged-in library component's attributes
+          (https://developer.android.com/build/manage-manifests#merge_rule_markers).
+        -->
+        <service
+            android:name="com.wgtunnel.backend.service.VpnCompanionService"
+            android:process=":bg"
+            tools:node="merge" />
+
+        <service
+            android:name="com.wgtunnel.backend.service.VpnService"
+            android:process=":bg"
+            tools:node="merge" />
+
+        <service
+            android:name="com.wgtunnel.backend.service.TunnelService"
+            android:process=":bg"
+            tools:node="merge" />
+
         <service
             android:name="io.nekohasekai.sagernet.bg.TileService"
             android:exported="true"

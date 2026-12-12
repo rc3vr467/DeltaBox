@@ -1,3 +1,20 @@
+// DeltaBox: source_windows.go (upstream, Windows-only - package systemconfig, no build tag of
+// its own but implicitly Windows-only via its filename suffix per Go's build-constraint rules)
+// was deleted from this vendored copy of sing-box 1.15.0-alpha.17. It imported
+// "github.com/sagernet/sing-tun", and that triggered `go: finding module for package
+// github.com/sagernet/sing-tun/dnsinfo` during `go mod tidy` - sing-box's own go.mod pins
+// sing-tun to commit 95b95fdbf4fc (2026-12-06), and that commit (confirmed directly from
+// SagerNet/sing-tun's own repo, as of this writing, including its current main branch) has no
+// dnsinfo package at all. That's a genuine inconsistency in this sing-box release itself
+// (its go.mod's pinned sing-tun commit doesn't satisfy what its own newly-added
+// source_windows.go needs), not anything introduced by this project's build.
+// Removing the file is safe for this app, which only ever builds for Android: source_resolv.go
+// right here (`//go:build !windows`) already provides this package's full Source/NewSource/
+// Config implementation for every non-Windows platform, Android included - nothing else in
+// this package or its callers (dns/transport/local/local.go, local_shared.go) is
+// Windows-specific or references sing-tun, so no other code needs changing because of this
+// removal. If a future sing-box bump re-adds this file with a go.mod that actually pins a
+// sing-tun commit containing dnsinfo, this removal (and this comment) can be dropped.
 package systemconfig
 
 import (

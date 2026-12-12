@@ -180,6 +180,12 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
 
     fun testProfileAllowed(profile: ProxyEntity): Boolean {
         if (profile.id == DataStore.editingId) return false
+        // WireGuard only runs through WG Tunnel's standalone TunnelBackend now (see
+        // ConfigBuilder.kt's WireGuardBean branch, which this mirrors) - never as a chain/
+        // multi-outbound member, since sing-box's own wireguard outbound is retired entirely.
+        // Caught here, at selection time, so the person gets a clear reason immediately instead
+        // of only discovering it later when this chain's config actually fails to build.
+        if (profile.requireBean() is io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean) return false
 
         for (entity in proxyList) {
             if (testProfileContains(entity, profile)) return false
@@ -217,9 +223,18 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
                 )!!
 
                 if (!testProfileAllowed(profile)) {
+                    val isWireGuard =
+                        profile.requireBean() is io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
                     onMainDispatcher {
-                        MaterialAlertDialogBuilder(this@ChainSettingsActivity).setTitle(R.string.circular_reference)
-                            .setMessage(R.string.circular_reference_sum)
+                        MaterialAlertDialogBuilder(this@ChainSettingsActivity)
+                            .setTitle(
+                                if (isWireGuard) R.string.wireguard_not_allowed_in_chain
+                                else R.string.circular_reference
+                            )
+                            .setMessage(
+                                if (isWireGuard) R.string.wireguard_not_allowed_in_chain_sum
+                                else R.string.circular_reference_sum
+                            )
                             .setPositiveButton(android.R.string.ok, null).show()
                     }
                 } else {

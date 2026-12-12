@@ -36,28 +36,6 @@ type EndpointOptions struct {
 	ResolvePeer       func(domain string) ([]netip.Addr, error)
 	Peers             []PeerOptions
 	Workers           int
-
-	// AmneziaWG obfuscation (optional, see option.WireGuardEndpointOptions
-	// for the corresponding JSON config fields).
-	JunkPacketCount            int
-	JunkPacketMinSize          int
-	JunkPacketMaxSize          int
-	InitPacketJunkSize         int
-	ResponsePacketJunkSize     int
-	CookiePacketJunkSize       int
-	TransportPacketJunkSize    int
-	InitPacketMagicHeader      string
-	ResponsePacketMagicHeader  string
-	CookiePacketMagicHeader    string
-	TransportPacketMagicHeader string
-	HeaderProtectionKey        string
-
-	// AmneziaWG i1-i5 (see option.WireGuardEndpointOptions).
-	SpecialJunkPacket1 string
-	SpecialJunkPacket2 string
-	SpecialJunkPacket3 string
-	SpecialJunkPacket4 string
-	SpecialJunkPacket5 string
 }
 
 type PeerOptions struct {

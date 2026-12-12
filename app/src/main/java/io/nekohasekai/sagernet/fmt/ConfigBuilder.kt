@@ -359,7 +359,33 @@ fun buildConfig(
                             buildSingBoxOutboundShadowsocksBean(bean)
 
                         is WireGuardBean ->
-                            buildSingBoxOutboundWireguardBean(bean)
+                            // sing-box's own wireguard outbound/endpoint is fully retired for
+                            // every WireGuard use, not just a standalone tunnel - WG Tunnel's
+                            // standalone TunnelBackend (see
+                            // io.nekohasekai.sagernet.wgtunnel.DeltaBoxWireGuardTunnelInstance)
+                            // is now this app's only WireGuard engine. A WireGuardBean reaches
+                            // this `when` branch only when it's part of a chain/multi-outbound
+                            // group (as a ChainBean member, or a group's frontProxy/landingProxy
+                            // - see resolveChain()/resolveChainInternal() above): a standalone
+                            // WireGuardBean profile never calls buildConfig() at all, since
+                            // BaseService.onStartCommand already routes it straight to
+                            // DeltaBoxWireGuardTunnelInstance before ProxyInstance/buildConfig
+                            // are ever reached (see BaseService.kt's `wireGuardBean == null`
+                            // branch). libcore/build.sh also no longer compiles sing-box's
+                            // transport/wireguard package in at all (with_wireguard removed from
+                            // its gomobile build tags), so buildSingBoxOutboundWireguardBean's
+                            // JSON would describe an outbound type sing-box itself can no longer
+                            // run even if this branch built it. Failing buildConfig() outright
+                            // here, with a message the UI can show, is preferable to silently
+                            // building JSON for a now-nonexistent outbound type and only
+                            // discovering that when sing-box itself rejects the config at
+                            // runtime.
+                            throw IllegalStateException(
+                                "WireGuard (\"${bean.displayName()}\") can't be used in a chain " +
+                                    "or multi-outbound group. WireGuard only runs standalone, " +
+                                    "through its own dedicated engine - remove it from this " +
+                                    "chain/group and connect it on its own instead."
+                            )
 
                         is SSHBean ->
                             buildSingBoxOutboundSSHBean(bean)

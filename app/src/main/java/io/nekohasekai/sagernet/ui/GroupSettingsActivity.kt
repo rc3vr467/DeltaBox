@@ -370,6 +370,24 @@ class GroupSettingsActivity(
 
     }
 
+    // Mirrors ChainSettingsActivity.testProfileAllowed()'s WireGuardBean check and
+    // ConfigBuilder.kt's WireGuardBean branch: a group's front/landing proxy goes through the
+    // same resolveChain()/buildConfig() path as a regular chain member, so WireGuard - which
+    // only runs through WG Tunnel's standalone TunnelBackend now, never as a sing-box
+    // outbound - can't be used here either.
+    private fun rejectIfWireGuard(profile: ProxyEntity): Boolean {
+        if (profile.requireBean() !is io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean) {
+            return false
+        }
+        onMainDispatcher {
+            AlertDialog.Builder(this@GroupSettingsActivity)
+                .setTitle(R.string.wireguard_not_allowed_in_chain)
+                .setMessage(R.string.wireguard_not_allowed_in_chain_sum)
+                .setPositiveButton(android.R.string.ok, null).show()
+        }
+        return true
+    }
+
     val selectProfileForAddFront = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
@@ -377,6 +395,7 @@ class GroupSettingsActivity(
             val profile = ProfileManager.getProfile(
                 it.data!!.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0)
             ) ?: return@runOnDefaultDispatcher
+            if (rejectIfWireGuard(profile)) return@runOnDefaultDispatcher
             DataStore.frontProxy = profile.id
             onMainDispatcher {
                 frontProxyPreference.value = "3"
@@ -391,6 +410,7 @@ class GroupSettingsActivity(
             val profile = ProfileManager.getProfile(
                 it.data!!.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0)
             ) ?: return@runOnDefaultDispatcher
+            if (rejectIfWireGuard(profile)) return@runOnDefaultDispatcher
             DataStore.landingProxy = profile.id
             onMainDispatcher {
                 landingProxyPreference.value = "3"

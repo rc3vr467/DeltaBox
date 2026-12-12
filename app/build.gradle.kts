@@ -57,16 +57,24 @@ dependencies {
 
     implementation(fileTree("libs"))
 
-    // Standalone WireGuard/AmneziaWG engine (WG Tunnel's core), used for
-    // WireGuard profiles instead of sing-box's own wireguard endpoint. All
-    // four artifacts are published together under one version number - see
-    // https://github.com/wgtunnel/core. backend-android-jni/hevtunnel bundle
-    // their own prebuilt native libraries (no local NDK/CMake build needed
-    // here, unlike libcore's own sing-box native build).
-    implementation("com.wgtunnel:parser:1.2.0")
-    implementation("com.wgtunnel:backend:1.2.0")
-    implementation("com.wgtunnel:backend-android-jni:1.2.0")
-    implementation("com.wgtunnel:hevtunnel:1.2.0")
+    // Standalone WireGuard/AmneziaWG engine (WG Tunnel's core) - now this app's ONLY WireGuard
+    // engine (sing-box's own wireguard endpoint is fully disabled, see libcore/build.sh's build
+    // tags and ProxyEntity.kt/GroupUpdater.kt's WireGuard-in-chain handling). All four artifacts
+    // are published together under one version number - see https://github.com/wgtunnel/core.
+    // backend-android-jni/hevtunnel bundle their own prebuilt native libraries (no local
+    // NDK/CMake build needed here, unlike libcore's own sing-box native build).
+    //
+    // Bumped from 1.2.0 to 1.4.1 (the version the official wgtunnel/android app itself currently
+    // depends on, confirmed from its own gradle/libs.versions.toml) to pick up multihop support.
+    // This is a real API change in com.wgtunnel.backend.Tunnel, not just a version bump - see the
+    // updated DeltaBoxWireGuardTunnelInstance.kt (now overrides strictSplitTunnel for real,
+    // because the interface genuinely has it as of 1.4.1 - see that file's own comment on this -
+    // plus two new members, entryIpStrategy and entryDynamicDnsRecovery, that didn't exist in
+    // 1.2.0 at all).
+    implementation("com.wgtunnel:parser:1.4.1")
+    implementation("com.wgtunnel:backend:1.4.1")
+    implementation("com.wgtunnel:backend-android-jni:1.4.1")
+    implementation("com.wgtunnel:hevtunnel:1.4.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4")
     implementation("androidx.core:core-ktx:1.9.0")

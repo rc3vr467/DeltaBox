@@ -65,15 +65,16 @@ class DeltaBoxWireGuardTunnelInstance(
             // installed on Android - it isn't itself that list, so flipping this alone won't
             // restore the feature.
             //
-            // Now a real `override`: com.wgtunnel:backend 1.4.1's own Tunnel interface
-            // genuinely declares this property (confirmed directly from the official
-            // wgtunnel/android app's own Tunnel implementation, domain/model/TunnelConfig.kt's
-            // BackendTunnel class) - unlike 1.2.0, which this project depended on until this
-            // same bump, where the compiler itself said "strictSplitTunnel overrides nothing"
-            // because the published 1.2.0 Tunnel interface predated this property.
+            // Now a real `override`: com.wgtunnel:backend 1.14.1's own Tunnel interface
+            // genuinely declares this property (verified directly against the library source at
+            // that exact tag, not just inferred from the official app) - unlike 1.2.0 (and the
+            // similarly-numbered but much older 1.4.1, briefly and mistakenly used here before
+            // this comment - see app/build.gradle.kts's own comment on that mix-up), where the
+            // compiler itself said "strictSplitTunnel overrides nothing" because the Tunnel
+            // interface at those versions predated this property entirely.
             override val strictSplitTunnel: Boolean = false
 
-            // New in 1.4.1's Tunnel interface, for multihop (an entry tunnel chained in front of
+            // New in 1.14.1's Tunnel interface, for multihop (an entry tunnel chained in front of
             // this one): entryIpStrategy picks the entry hop's own endpoint address family, and
             // entryDynamicDnsRecovery enables DDNS-triggered reconnect for that entry hop
             // specifically. DeltaBox has no multihop/entry-tunnel concept at all - every

@@ -375,7 +375,11 @@ class GroupSettingsActivity(
     // same resolveChain()/buildConfig() path as a regular chain member, so WireGuard - which
     // only runs through WG Tunnel's standalone TunnelBackend now, never as a sing-box
     // outbound - can't be used here either.
-    private fun rejectIfWireGuard(profile: ProxyEntity): Boolean {
+    // suspend: both call sites below invoke this from inside runOnDefaultDispatcher (a
+    // coroutine), and onMainDispatcher itself is a suspend function - calling it from this
+    // non-suspend function was exactly the compile error here ("onMainDispatcher can only be
+    // called from a coroutine or another suspend function").
+    private suspend fun rejectIfWireGuard(profile: ProxyEntity): Boolean {
         if (profile.requireBean() !is io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean) {
             return false
         }

@@ -64,17 +64,23 @@ dependencies {
     // backend-android-jni/hevtunnel bundle their own prebuilt native libraries (no local
     // NDK/CMake build needed here, unlike libcore's own sing-box native build).
     //
-    // Bumped from 1.2.0 to 1.4.1 (the version the official wgtunnel/android app itself currently
-    // depends on, confirmed from its own gradle/libs.versions.toml) to pick up multihop support.
-    // This is a real API change in com.wgtunnel.backend.Tunnel, not just a version bump - see the
-    // updated DeltaBoxWireGuardTunnelInstance.kt (now overrides strictSplitTunnel for real,
-    // because the interface genuinely has it as of 1.4.1 - see that file's own comment on this -
-    // plus two new members, entryIpStrategy and entryDynamicDnsRecovery, that didn't exist in
-    // 1.2.0 at all).
-    implementation("com.wgtunnel:parser:1.4.1")
-    implementation("com.wgtunnel:backend:1.4.1")
-    implementation("com.wgtunnel:backend-android-jni:1.4.1")
-    implementation("com.wgtunnel:hevtunnel:1.4.1")
+    // Bumped from 1.2.0 to 1.14.1 (the version the official wgtunnel/android app itself
+    // currently depends on, confirmed from its own gradle/libs.versions.toml's `core = "1.14.1"`
+    // line - wgtunnel/android 5.12.0's own release notes confirm this exact bump, "deps: bump
+    // core to 1.14.1") to pick up multihop support. NOTE: an earlier version of this comment
+    // said 1.4.1 - that was a misreading of "1.14.1" as "1.4.1" (easy to do at a glance) and was
+    // wrong: 1.4.1 is a real, much older released version of this library whose Tunnel interface
+    // (verified directly, not inferred) has none of strictSplitTunnel/entryIpStrategy/
+    // entryDynamicDnsRecovery at all, which is exactly why the build failed with "'X' overrides
+    // nothing" for all three. This is a real API change in com.wgtunnel.backend.Tunnel, not just
+    // a version bump - see the updated DeltaBoxWireGuardTunnelInstance.kt (now overrides
+    // strictSplitTunnel for real, because the interface genuinely has it as of 1.14.1 - see that
+    // file's own comment on this - plus two new members, entryIpStrategy and
+    // entryDynamicDnsRecovery, that didn't exist in 1.2.0 or 1.4.1 at all).
+    implementation("com.wgtunnel:parser:1.14.1")
+    implementation("com.wgtunnel:backend:1.14.1")
+    implementation("com.wgtunnel:backend-android-jni:1.14.1")
+    implementation("com.wgtunnel:hevtunnel:1.14.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4")
     implementation("androidx.core:core-ktx:1.9.0")

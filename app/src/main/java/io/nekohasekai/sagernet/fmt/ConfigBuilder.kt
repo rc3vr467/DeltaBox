@@ -165,6 +165,44 @@ fun buildConfig(
             }
         }
 
+        // libcore's NewSingBoxInstance always passes a non-nil PlatformLogWriter to box.New
+        // (see libcore/box.go), and sing-box's own box.go forces cache_file on whenever that's
+        // set - "if ... || options.PlatformLogWriter != nil { needCacheFile = true }" - no JSON
+        // setting here can prevent that, `enabled` included: the check that matters is the one
+        // in Go, not in this generated JSON, and it short-circuits before ever looking at
+        // `enabled`. Left unset (the behavior before this comment), cache_file always falls
+        // back to the single fixed filename "cache.db" (sing-box's own cachefile.New default)
+        // in this app's working directory - the same file for every BoxInstance. cache_file is
+        // backed by a bbolt (BoltDB) file, which only ever allows one open handle at a time;
+        // every other BoxInstance trying to open the same "cache.db" blocks on that file lock
+        // until the first one closes it. URL-testing several profiles builds and starts several
+        // BoxInstances about simultaneously (see ProxyInstance.buildConfig() callers in the
+        // group/profile test code), so they all pile up on that one lock - "initialize
+        // cache-file" in the logs taking several seconds per instance, and often not finishing
+        // before the test's own short per-profile timeout, which then fails the test with
+        // "initialize cache-file: timeout" even though the profile's server is completely fine
+        // (the same profile connects and responds immediately once run on its own, with no
+        // other instance competing for that lock).
+        //
+        // Giving every forTest instance its own cache_file.path - unique per build, not shared
+        // with the real connection's instance or with each other - removes the lock contention
+        // entirely: each test's BoxInstance opens a bbolt file nothing else is touching, so
+        // there's nothing left to queue behind. The real, user-initiated connection (forTest ==
+        // false) is untouched and keeps using the one persistent "cache.db" it always has, so
+        // its cached DNS/fakeip data survives across reconnects as before - only ephemeral
+        // test instances get a disposable, one-off cache file.
+        if (forTest) {
+            // A subdirectory rather than a bare "urltest_<n>.db" in the working directory: the
+            // whole directory is wiped on every app start (see SagerNet.onCreate()), so these
+            // one-off bbolt files from tests that got killed mid-run (app closed, test
+            // cancelled) never pile up - no per-BoxInstance cleanup bookkeeping needed here.
+            (experimental ?: ExperimentalOptions().also { experimental = it }).cache_file =
+                CacheFile().apply {
+                    enabled = false
+                    path = "urltest-cache/${System.nanoTime()}.db"
+                }
+        }
+
         log = LogOptions().apply {
             level = when (DataStore.logLevel) {
                 0 -> "panic"

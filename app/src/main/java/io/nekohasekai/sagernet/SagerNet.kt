@@ -65,6 +65,22 @@ class SagerNet : Application(),
         }
 
         if (isMainProcess || isBgProcess) {
+            // Wipes any leftover forTest cache_file dbs from ConfigBuilder.kt's
+            // "urltest-cache/<nanoTime>.db" paths (see that comment for why url-testing needs
+            // its own disposable cache file per attempt, instead of sharing the real
+            // connection's single persistent "cache.db"). libcore's InitCore (nb4a.go) chdir's
+            // to cachePath's sibling "no_backup" directory and every cache_file path, this
+            // app's own real "cache.db" included, is resolved relative to that same directory -
+            // so this is exactly where a stray "urltest-cache/" from a killed-mid-test run, or
+            // from the :bg process starting after :main already wrote some, would be found.
+            // Done once per process start, here rather than in BoxInstance.close(), since a
+            // test's BoxInstance is never guaranteed to reach close() cleanly (app killed,
+            // process death) - a boot-time sweep catches those regardless of how the last
+            // session ended, without needing every forTest instance to track and delete its own
+            // file.
+            runCatching {
+                File(cacheDir.parentFile, "no_backup/urltest-cache").deleteRecursively()
+            }
             externalAssets.mkdirs()
             Seq.setContext(this)
             Libcore.initCore(

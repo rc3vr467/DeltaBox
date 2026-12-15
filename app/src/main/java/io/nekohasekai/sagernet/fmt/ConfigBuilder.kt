@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.fmt
 
 import android.widget.Toast
 import io.nekohasekai.sagernet.*
+import java.io.File
 import io.nekohasekai.sagernet.bg.AdBlockEngine
 import io.nekohasekai.sagernet.bg.BlackWallEngine
 import io.nekohasekai.sagernet.bg.VpnService
@@ -196,6 +197,18 @@ fun buildConfig(
             // whole directory is wiped on every app start (see SagerNet.onCreate()), so these
             // one-off bbolt files from tests that got killed mid-run (app closed, test
             // cancelled) never pile up - no per-BoxInstance cleanup bookkeeping needed here.
+            //
+            // The directory itself has to be created here, in Kotlin, before this path is ever
+            // handed to sing-box: cachefile.New's start() (experimental/cachefile/cache.go)
+            // opens this path with O_CREATE, which creates the *file* if missing but does not
+            // create any missing *parent directory* - a first-ever run (nothing has created
+            // "no_backup/urltest-cache/" yet) failed outright with "initialize cache-file: open
+            // urltest-cache/<n>.db: no such file or directory", since the subdirectory never
+            // got made. mkdirs() here, every time, is required precisely because
+            // SagerNet.onCreate() deletes this same directory on each app start to sweep up
+            // last session's files - so it has to be recreated before the very first write in
+            // this session, not just once.
+            File(SagerNet.application.cacheDir.parentFile, "no_backup/urltest-cache").mkdirs()
             (experimental ?: ExperimentalOptions().also { experimental = it }).cache_file =
                 CacheFile().apply {
                     enabled = false
